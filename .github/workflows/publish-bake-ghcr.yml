@@ -42,6 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
+        with:
+          version: v0.39.0
 
       - name: Configure Bake
         env:
@@ -80,15 +82,33 @@ jobs:
 
       - name: Build and publish images together
         id: build
-        uses: docker/bake-action@v7
         env:
           APP_VERSION: ${{ github.sha }}
+          BAKE_FILE: ${{ inputs.file }}
+          BAKE_TARGETS: ${{ inputs.targets }}
           DOCKER_METADATA_OUTPUT_JSON: ${{ steps.metadata.outputs.json }}
-        with:
-          source: .
-          files: ${{ inputs.file }}
-          targets: ${{ inputs.targets }}
-          push: true
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          metadata_file = Path(os.environ["RUNNER_TEMP"]) / "bake-metadata.json"
+          targets = [target.strip() for target in os.environ["BAKE_TARGETS"].splitlines() if target.strip()]
+          subprocess.run([
+              "docker", "buildx", "bake",
+              "--file", os.environ["BAKE_FILE"],
+              "--jobs=defer-output",
+              "--push",
+              "--metadata-file", str(metadata_file),
+              "--", *targets,
+          ], check=True)
+
+          metadata = json.loads(metadata_file.read_text())
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("metadata=" + json.dumps(metadata, separators=(",", ":")) + "\n")
+          PY
 
       - name: Notify Helper Tool
         env:

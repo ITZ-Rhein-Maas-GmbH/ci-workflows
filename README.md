@@ -215,12 +215,13 @@ or tag for each target to avoid parallel cache writers replacing each other.
 Registry caching persists intermediate stages without a second GHA cache.
 Local builds leave `CACHE_TAG` empty and use their builder's local cache.
 
-The workflow checks out the caller, authenticates to GHCR, and invokes
-`docker/bake-action` directly with `push: true`. After all targets succeed,
-it reads the actual exported image names from the action's build metadata and
-sends one Helper Tool notification per image using the existing `{image, tags}`
-payload. Each notification has a distinct delivery ID. Image publication is
-not atomic; deploy matching revision tags after the complete job succeeds.
+The workflow checks out the caller, authenticates to GHCR, and runs
+`docker buildx bake --jobs=defer-output --push`. All selected targets must finish
+building successfully before any target starts exporting images or caches.
+After all exports succeed, the workflow reads the actual exported image names
+from Bake's metadata and sends one Helper Tool notification per image using the
+existing `{image, tags}` payload. Each notification has a distinct delivery ID.
+Registry uploads are not atomic; an upload failure can leave some tags updated.
 
 Merge this shared workflow before switching callers that reference `@main`.
 It does not require the single-image workflow's proposed `build_args` input.
